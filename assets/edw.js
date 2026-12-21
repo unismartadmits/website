@@ -90,12 +90,13 @@
     mm.add('(min-width: 901px)', () => { document.querySelectorAll('[data-pin]').forEach(rail); return () => document.querySelectorAll('[data-pin]').forEach(s => s._unrail && s._unrail()); });
     // 2) 4 steps: cards slide up and stack, one per scroll
     const st = document.getElementById('journey'), cardsBox = st && st.querySelector('.stk-cards');
-    if (cardsBox) mm.add('(min-width: 901px)', () => {
+    if (cardsBox) mm.add('(min-width: 901px)', () => {  // phones use CSS sticky stacking instead (21 Dec)
+      const phone = false;
       const cards = [...cardsBox.children];
       settle(st); st.classList.add('stk-pinned'); pinned.push(st);
       const size = () => { cardsBox.style.height = Math.max(...cards.map(c => c.offsetHeight)) + 'px'; };
       size(); addEventListener('resize', size);
-      const tl = gsap.timeline({scrollTrigger: {trigger: st, start: () => 'top top+=' + hdr(), end: () => '+=' + innerHeight * .75 * (cards.length - 1), pin: true, refreshPriority: -order(st), scrub: .6, invalidateOnRefresh: true, anticipatePin: 1,
+      const tl = gsap.timeline({scrollTrigger: {trigger: st, start: () => 'top top+=' + hdr(), end: () => '+=' + innerHeight * (phone ? .45 : .75) * (cards.length - 1), pin: true, refreshPriority: -order(st), scrub: .6, invalidateOnRefresh: true, anticipatePin: 1,
         snap: {snapTo: 1 / (cards.length - 1), duration: {min: .2, max: .5}, ease: 'power1.inOut', delay: .05}}});
       cards.forEach((c, i) => { if (!i) return;
         tl.fromTo(c, {yPercent: 115, opacity: 0}, {yPercent: 0, opacity: 1, ease: 'power2.out', duration: 1}, i - 1)
@@ -162,9 +163,28 @@ if(hov){c.addEventListener('mouseenter',function(){set(true)});c.addEventListene
 b.addEventListener('click',function(e){e.stopPropagation();set(!c.classList.contains('on'))});
 document.addEventListener('click',function(e){if(!c.contains(e.target))set(false)});
 document.addEventListener('keydown',function(e){if(e.key==='Escape')set(false)})})})();
-/* v5.9 destinations: auto-gliding flag rows on phones */
+/* v5.9 destinations: auto-gliding flag rows on phones (top row right-to-left, bottom left-to-right); 21 Dec: the row under the finger stops, the other keeps flowing */
 (function(){if(matchMedia('(prefers-reduced-motion: reduce)').matches||!matchMedia('(max-width: 900px)').matches)return;
 ['dx-l','dx-r'].forEach(function(id){var c=document.getElementById(id);if(!c)return;var t=document.createElement('div');t.className='dx-track';
 [].slice.call(c.children).forEach(function(a){t.appendChild(a)});
 [].slice.call(t.children).forEach(function(a){var k=a.cloneNode(true);k.setAttribute('aria-hidden','true');k.tabIndex=-1;t.appendChild(k)});
 c.appendChild(t);c.classList.add('dx-auto')})})();
+
+/* 21 Dec: phone WhatsApp button smaller, hidden over the footer so it never covers contact details */
+(function(){var w=document.querySelector('.wa-float'),f=document.querySelector('footer');if(!w||!f||!('IntersectionObserver' in window))return;
+new IntersectionObserver(function(es){w.classList.toggle('wa-off',es[0].isIntersecting)},{threshold:0}).observe(f)})();
+
+/* 21 Dec v2: flag rows are moved by JS. A row stays still the whole time a finger is on it and can be swiped by hand; the other row keeps flowing */
+(function(){if(!matchMedia('(max-width: 900px)').matches)return;
+var rows=[];['dx-l','dx-r'].forEach(function(id,k){var c=document.getElementById(id);if(!c||!c.classList.contains('dx-auto'))return;var t=c.querySelector('.dx-track');if(!t)return;
+ var r={c:c,t:t,x:0,dir:k?1:-1,hold:false,lx:0,ly:0,side:null};rows.push(r);c.classList.add('dx-js');
+ c.addEventListener('touchstart',function(e){r.hold=true;r.lx=e.touches[0].clientX;r.ly=e.touches[0].clientY;r.side=null},{passive:true});
+ c.addEventListener('touchmove',function(e){var p=e.touches[0],dx=p.clientX-r.lx,dy=p.clientY-r.ly;
+  if(r.side===null&&Math.abs(dx)+Math.abs(dy)>6)r.side=Math.abs(dx)>Math.abs(dy);
+  if(r.side){if(e.cancelable)e.preventDefault();r.x+=dx;r.lx=p.clientX;r.ly=p.clientY}},{passive:false});
+ var off=function(e){if(e.touches&&e.touches.length)return;r.hold=false};c.addEventListener('touchend',off);c.addEventListener('touchcancel',off)});
+if(!rows.length)return;var prev=null;
+function loop(ts){var dt=prev===null?0:Math.min(.05,(ts-prev)/1000);prev=ts;
+ rows.forEach(function(r){var half=r.t.scrollWidth/2;if(!half)return;if(!r.hold)r.x+=r.dir*half/26*dt;
+  r.x=((r.x%half)+half)%half-half;r.t.style.transform='translate3d('+r.x+'px,0,0)'});requestAnimationFrame(loop)}
+requestAnimationFrame(loop)})();
